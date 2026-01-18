@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mi Diario</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+
+<style>
+body{
+  margin:0;
+  font-family:system-ui,sans-serif;
+  background:#fce4ec;
+  height:100vh;
+  overflow:hidden;
+}
+header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:10px;
+  background:#fff;
+  border-bottom:1px solid #eee;
+}
+.canvas-wrapper{flex:1;background:#f5f5f5;}
+.bottom-bar{
+  display:flex;
+  gap:10px;
+  padding:8px;
+  justify-content:center;
+  background:#fff;
+  border-top:1px solid #eee;
+}
+button{
+  border:none;
+  background:none;
+  font-size:1.4rem;
+  cursor:pointer;
+}
+.palette{
+  display:none;
+  grid-template-columns:repeat(10,1fr);
+  gap:6px;
+  padding:8px;
+  background:#fff;
+}
+.palette.show{display:grid;}
+.color{
+  width:26px;
+  height:26px;
+  border-radius:50%;
+  border:1px solid #ccc;
+}
+#history-modal{
+  position:fixed;
+  inset:0;
+  background:#fff;
+  transform:translateY(100%);
+  transition:.3s;
+  z-index:10;
+  padding:15px;
+  overflow:auto;
+}
+#history-modal.open{transform:none;}
+.entry{
+  border:1px solid #eee;
+  border-radius:8px;
+  padding:10px;
+  margin-bottom:10px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <button onclick="toggleHistory()">📅</button>
+  <strong>Mi Diario</strong>
+  <button onclick="saveEntry()">💾</button>
+</header>
+
+<div class="canvas-wrapper">
+  <canvas id="c"></canvas>
+</div>
+
+<div class="bottom-bar">
+  <button onclick="setDraw()">✏️</button>
+  <button onclick="addText()">🔤</button>
+  <button onclick="addSticker('⭐')">⭐</button>
+  <button onclick="addSticker('❤️')">❤️</button>
+  <button onclick="clearCanvas()">🗑️</button>
+</div>
+
+<div class="palette" id="palette"></div>
+
+<div id="history-modal">
+  <button onclick="toggleHistory()">✕ Cerrar</button>
+  <div id="history-content"></div>
+</div>
+
+<script>
+let canvas;
+let editIndex = null;
+
+window.onload = () => {
+  canvas = new fabric.Canvas('c',{
+    width: window.innerWidth,
+    height: window.innerHeight - 260,
+    isDrawingMode:true,
+    backgroundColor:'#fff'
+  });
+  canvas.freeDrawingBrush.width = 4;
+  createPalette();
+  loadEntries();
+};
+
+/* ===== HERRAMIENTAS ===== */
+function setDraw(){
+  canvas.isDrawingMode = true;
+  document.getElementById("palette").classList.add("show");
+}
+function addText(){
+  canvas.isDrawingMode = false;
+  document.getElementById("palette").classList.remove("show");
+  canvas.add(new fabric.IText('Escribe aquí',{left:50,top:50,fontSize:22}));
+}
+function addSticker(s){
+  canvas.isDrawingMode = false;
+  document.getElementById("palette").classList.remove("show");
+  canvas.add(new fabric.Text(s,{left:80,top:80,fontSize:50}));
+}
+function clearCanvas(){
+  if(confirm("¿Borrar todo?")){
+    canvas.clear();
+    canvas.setBackgroundColor('#fff',canvas.renderAll.bind(canvas));
+  }
+}
+
+/* ===== PALETA ORDENADA ===== */
+function createPalette(){
+  const palette = document.getElementById("palette");
+  palette.innerHTML = "";
+  const colors = [
+    "#ffffff","#f5f5f5","#e0e0e0","#9e9e9e","#616161","#000000",
+    "#ffebee","#ef9a9a","#e57373","#f44336","#e91e63",
+    "#fff3e0","#ffcc80","#ff9800",
+    "#fffde7","#fff176","#ffeb3b",
+    "#e8f5e9","#81c784","#4caf50","#2e7d32",
+    "#e3f2fd","#64b5f6","#2196f3","#0d47a1",
+    "#f3e5f5","#ab47bc","#8e24aa",
+    "#efebe9","#8d6e63","#5d4037"
+  ];
+  colors.forEach(c=>{
+    const d=document.createElement("div");
+    d.className="color";
+    d.style.background=c;
+    d.onclick=()=>canvas.freeDrawingBrush.color=c;
+    palette.appendChild(d);
+  });
+}
+
+/* ===== GUARDAR ===== */
+function saveEntry(){
+  const list = JSON.parse(localStorage.getItem("diary_data")||"[]");
+  const data = canvas.toJSON();
+  if(editIndex!==null){
+    list[editIndex].data=data;
+    editIndex=null;
+  } else {
+    list.unshift({date:new Date().toLocaleString(),data});
+  }
+  localStorage.setItem("diary_data",JSON.stringify(list));
+  alert("Guardado");
+  loadEntries();
+}
+
+/* ===== HISTORIAL ===== */
+function loadEntries(){
+  const cont=document.getElementById("history-content");
+  const list=JSON.parse(localStorage.getItem("diary_data")||"[]");
+  cont.innerHTML=list.map((e,i)=>`
+    <div class="entry">
+      <small>${e.date}</small><br>
+      <button onclick="editEntry(${i})">✏️ Editar</button>
+      <button onclick="deleteEntry(${i})">🗑️ Borrar</button>
+    </div>
+  `).join("");
+}
+function editEntry(i){
+  const list=JSON.parse(localStorage.getItem("diary_data"));
+  canvas.clear();
+  canvas.loadFromJSON(list[i].data,canvas.renderAll.bind(canvas));
+  editIndex=i;
+  toggleHistory();
+}
+function deleteEntry(i){
+  if(!confirm("¿Borrar nota?"))return;
+  const list=JSON.parse(localStorage.getItem("diary_data"));
+  list.splice(i,1);
+  localStorage.setItem("diary_data",JSON.stringify(list));
+  loadEntries();
+}
+function toggleHistory(){
+  document.getElementById("history-modal").classList.toggle("open");
+}
+</script>
+
+</body>
+</html>
+
+
+
